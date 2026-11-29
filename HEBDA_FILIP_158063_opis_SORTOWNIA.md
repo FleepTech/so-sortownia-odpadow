@@ -1,7 +1,7 @@
 # Temat 7 – Sortownia odpadów
 
-**Autor:** Filip Hebda, nr albumu: 158063
-**Przedmiot:** Systemy operacyjne – projekt, studia niestacjonarne 2026/2027
+**Autor:** Filip Hebda, nr albumu: 158063\
+**Przedmiot:** Systemy operacyjne – projekt, studia niestacjonarne 2026/2027\
 **Repozytorium GitHub:** https://github.com/FleepTech/so-sortownia-odpadow
 
 ---
@@ -151,4 +151,4 @@ b) wysłanie `SIGUSR2` do P4 przy częściowo załadowanej ciężarówce.
 
 **Cel:** sprawdzenie stabilności przy dużej liczbie procesów.
 **Parametry:** maksymalne dopuszczalne S, minimalne czasy Ti.
-**Oczekiwany wynik:** brak zakleszczeń, brak przekroczenia limitu procesów (próba podania S > S_MAX kończy się komunikatem o błędzie walidacji). Symulacja kończy się poprawnie, a wszystkie zasoby IPC zostają usunięte.
+**Oczekiwany wynik:** brak zakleszczeń, brak przekroczenia limitu procesów (próba podania S > S_MAX kończy się komunikatem o błędzie walidacji). Symulacja kończy się poprawnie, a wszystkie zasoby IPC zostają usunięte
