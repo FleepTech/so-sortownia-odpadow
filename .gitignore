@@ -1,0 +1,10 @@
+*.o
+dyspozytor
+smieciarka
+pracownik
+pracownik_p4
+kasa
+test_ipc
+raport.txt
+podsumowanie.txt
+.idea/
