@@ -82,4 +82,100 @@ typedef struct {
     int kasa_min, kasa_max; /**< początkowe pieniądze kierowcy [zł] */
 } params_t;
 
+/** Bufor cykliczny taśmy (chroniony mutexem taśmy). */
+typedef struct {
+    odpad_t buf[TASMA_MAX_ELEM];
+    int glowa;        /**< indeks do zdejmowania */
+    int ogon;         /**< indeks do wkładania   */
+    int ile;          /**< liczba elementów      */
+    int objetosc;     /**< suma objętości        */
+    int masa;         /**< suma mas              */
+} tasma_t;
+
+/** Pamięć dzielona symulacji. */
+typedef struct {
+    params_t par;
+
+    long long start_ms;      /**< moment startu (CLOCK_MONOTONIC, ms) */
+
+    tasma_t t1;              /**< taśma 1: śmieciarki -> P1..P3       */
+    tasma_t t2;              /**< taśma 2: P1..P3 -> P4 (F1, F2)      */
+
+    /* Stan hali i procesów (chroniony SEM_MUTEX_STAN). */
+    pid_t przy_tasmie;       /**< PID rozładowującej (0 = brak)       */
+    int   w_hali;            /**< śmieciarki w hali                   */
+    int   rozladowuje;       /**< rozładowujące (powinno być <= 1)    */
+    int   aktywne_smieciarki;/**< śmieciarki, które jeszcze pracują   */
+    int   koniec_dnia;       /**< 1 = sygnał 3 lub koniec Tk          */
+    int   p4_w_trasie;       /**< 1 = P4 wywozi odpady                */
+    int   ciez_objetosc;     /**< bieżący ładunek ciężarówki          */
+    int   ciez_masa;
+
+    pid_t pid_dyspozytor;
+    pid_t pid_kasa;
+    pid_t pid_p4;
+    pid_t pgid_smieciarek;   /**< grupa procesów śmieciarek (sygnał 3) */
+} shm_t;
+
+enum {
+    SEM_HALA = 0,     /**< wolne miejsca w hali (3)                      */
+    SEM_ROZLADUNEK,   /**< tylko jedna śmieciarka przy taśmie (1)        */
+    SEM_T1_OBJ,       /**< wolna objętość taśmy 1 (K)                    */
+    SEM_T1_MASA,      /**< wolny udźwig taśmy 1 (Mt)                     */
+    SEM_T1_ELEM,      /**< liczba odpadów na taśmie 1 (0)                */
+    SEM_T2_WOLNE,     /**< wolne miejsca na taśmie 2 (T2)                */
+    SEM_T2_ELEM,      /**< liczba odpadów na taśmie 2 (0)                */
+    SEM_MUTEX_T1,     /**< wyłączny dostęp do bufora taśmy 1 (1)         */
+    SEM_MUTEX_T2,     /**< wyłączny dostęp do bufora taśmy 2 (1)         */
+    SEM_MUTEX_STAN,   /**< wyłączny dostęp do pól stanu w shm_t (1)      */
+    SEM_MUTEX_LOG,    /**< wyłączny dostęp do pliku raportu (1)          */
+    LICZBA_SEM
+};
+
+#define MIEJSC_W_HALI 3
+
+/** mtype do kasy; odpowiedzi kasy mają mtype = PID kierowcy. */
+#define MTYPE_KASA  1L
+
+/** Rodzaje komunikatów. */
+typedef enum {
+    MSG_POSORTOWANO = 1, /**< pracownik -> kasa: {kierowca, typ}               */
+    MSG_ROZLICZ,         /**< śmieciarka -> kasa: prośba o rozliczenie         */
+    MSG_WYPLATA,         /**< kasa -> śmieciarka: kwota rozliczenia (może < 0) */
+    MSG_SPLATA,          /**< śmieciarka -> kasa: spłata długu (kwota)         */
+    MSG_UMOWA_ROZW,      /**< kasa -> śmieciarka: rozwiązanie umowy            */
+    MSG_UMOWA_OK,        /**< kasa -> śmieciarka: dług spłacony                */
+    MSG_KONIEC_KASY      /**< dyspozytor -> kasa: zakończ pracę                */
+} rodzaj_msg_t;
+
+/** Komunikat kolejki (rozmiar dla msgsnd/msgrcv: MSG_ROZMIAR). */
+typedef struct {
+    long  mtype;
+    int   rodzaj;
+    pid_t kierowca;
+    int   typ;           /**< typ odpadu (MSG_POSORTOWANO)        */
+    long  kwota_gr;      /**< kwota w groszach                    */
+    int   koncowe;       /**< 1 = rozliczenie końcowe dnia        */
+} msg_t;
+
+#define MSG_ROZMIAR (sizeof(msg_t) - sizeof(long))
+
+/* ---- Zmienne globalne procesu (ustawiane w ipc.c) ---- */
+
+extern int    g_shmid;
+extern int    g_semid;
+extern int    g_msgid;
+extern shm_t *g_shm;
+
+/* ---- Kolory terminala (element wyróżniający) ---- */
+
+#define KOL_RESET   "\033[0m"
+#define KOL_CZERW   "\033[31m"
+#define KOL_ZIEL    "\033[32m"
+#define KOL_ZOLTY   "\033[33m"
+#define KOL_NIEB    "\033[34m"
+#define KOL_FIOL    "\033[35m"
+#define KOL_TURK    "\033[36m"
+#define KOL_BIALY   "\033[37m"
+
 #endif
