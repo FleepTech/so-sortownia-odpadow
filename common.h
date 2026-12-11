@@ -186,4 +186,13 @@ void ustaw_sprzatanie(void (*fn)(void));     /* sprzątanie przy błędzie kryty
 /* ---- Tożsamość procesu (do logów) ---- */
 void ustaw_role(const char *rola, const char *kolor);
 
+/* --- IPC --- */
+void ipc_utworz(const params_t *par);  /* dyspozytor: tworzy i inicjuje wszystko */
+void ipc_dolacz(void);                 /* procesy potomne: dołączenie po ftok()  */
+void ipc_odlacz(void);                 /* shmdt() + zamknięcie raportu           */
+void ipc_usun(void);                   /* dyspozytor: IPC_RMID wszystkiego       */
+
+/* --- czas symulacji --- */
+long long teraz_ms(void);            /* CLOCK_MONOTONIC w ms                  */
+
 #endif

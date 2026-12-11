@@ -25,9 +25,9 @@ const odpad_info_t ODPADY[LICZBA_TYPOW] = {
     { "F2",   1,   6,  -250,     1 },
 };
 
-int    g_shmid = -1;
-int    g_semid = -1;
-int    g_msgid = -1;
+int g_shmid = -1;
+int g_semid = -1;
+int g_msgid = -1;
 shm_t *g_shm   = NULL;
 
 static const char *g_rola      = "?";
@@ -68,5 +68,133 @@ void ustaw_role(const char *rola, const char *kolor)
 {
     g_rola  = rola;
     g_kolor = kolor;
+}
+
+
+/* ---- Tworzenie / dołączanie / usuwanie IPC ---- */
+
+/** Klucz ftok() dla danego id. */
+static key_t klucz(int id)
+{
+    key_t k = ftok(FTOK_SCIEZKA, id);
+    if (k == -1)
+        blad_krytyczny("ftok");
+    return k;
+}
+
+/** Otwiera raport z O_APPEND. */
+static void otworz_raport(int obetnij)
+{
+    int flagi = O_WRONLY | O_CREAT | O_APPEND | (obetnij ? O_TRUNC : 0);
+    g_fd_raport = open(PLIK_RAPORT, flagi, PRAWA_IPC);
+    if (g_fd_raport == -1)
+        blad_krytyczny("open " PLIK_RAPORT);
+}
+
+/** Tworzy i inicjuje IPC (IPC_EXCL wykrywa pozostałości). Tylko dyspozytor. */
+void ipc_utworz(const params_t *par)
+{
+    /* Pamięć dzielona */
+    g_shmid = shmget(klucz(FTOK_ID_SHM), sizeof(shm_t), IPC_CREAT | IPC_EXCL | PRAWA_IPC);
+    if (g_shmid == -1) {
+        if (errno == EEXIST)
+            fprintf(stderr, "Struktury IPC już istnieją (poprzednia symulacja?). "
+                            "Usuń je poleceniem: make clean-ipc\n");
+        blad_krytyczny("shmget");
+    }
+    g_shm = shmat(g_shmid, NULL, 0);
+    if (g_shm == (void *)-1) {
+        g_shm = NULL;
+        blad_krytyczny("shmat");
+    }
+    memset(g_shm, 0, sizeof(shm_t));
+    g_shm->par      = *par;
+    g_shm->start_ms = teraz_ms();
+    g_shm->pid_dyspozytor = getpid();
+
+    /* Semafory */
+    g_semid = semget(klucz(FTOK_ID_SEM), LICZBA_SEM, IPC_CREAT | IPC_EXCL | PRAWA_IPC);
+    if (g_semid == -1)
+        blad_krytyczny("semget");
+
+    unsigned short wartosci[LICZBA_SEM];
+    wartosci[SEM_HALA] = MIEJSC_W_HALI;
+    wartosci[SEM_ROZLADUNEK] = 1;
+    wartosci[SEM_T1_OBJ] = (unsigned short)par->K;
+    wartosci[SEM_T1_MASA] = (unsigned short)par->Mt;
+    wartosci[SEM_T1_ELEM] = 0;
+    wartosci[SEM_T2_WOLNE] = (unsigned short)par->T2;
+    wartosci[SEM_T2_ELEM] = 0;
+    wartosci[SEM_MUTEX_T1] = 1;
+    wartosci[SEM_MUTEX_T2] = 1;
+    wartosci[SEM_MUTEX_STAN] = 1;
+    wartosci[SEM_MUTEX_LOG] = 1;
+
+    union semun arg;
+    arg.array = wartosci;
+    if (semctl(g_semid, 0, SETALL, arg) == -1)
+        blad_krytyczny("semctl SETALL");
+
+    /* Kolejka komunikatów */
+    g_msgid = msgget(klucz(FTOK_ID_MSG), IPC_CREAT | IPC_EXCL | PRAWA_IPC);
+    if (g_msgid == -1)
+        blad_krytyczny("msgget");
+
+    otworz_raport(1);
+}
+
+/** Dołącza proces potomny do istniejących IPC. */
+void ipc_dolacz(void)
+{
+    g_shmid = shmget(klucz(FTOK_ID_SHM), 0, 0);
+    if (g_shmid == -1)
+        blad_krytyczny("shmget (dołączenie)");
+    g_shm = shmat(g_shmid, NULL, 0);
+    if (g_shm == (void *)-1) {
+        g_shm = NULL;
+        blad_krytyczny("shmat (dołączenie)");
+    }
+    g_semid = semget(klucz(FTOK_ID_SEM), 0, 0);
+    if (g_semid == -1)
+        blad_krytyczny("semget (dołączenie)");
+    g_msgid = msgget(klucz(FTOK_ID_MSG), 0);
+    if (g_msgid == -1)
+        blad_krytyczny("msgget (dołączenie)");
+
+    otworz_raport(0);
+}
+
+/** Odłącza pamięć dzieloną i zamyka plik raportu. */
+void ipc_odlacz(void)
+{
+    if (g_shm && shmdt(g_shm) == -1)
+        blad_ostrzezenie("shmdt");
+    g_shm = NULL;
+    if (g_fd_raport != -1 && close(g_fd_raport) == -1)
+        blad_ostrzezenie("close " PLIK_RAPORT);
+    g_fd_raport = -1;
+}
+
+/** Usuwa wszystkie IPC (można wołać wielokrotnie). */
+void ipc_usun(void)
+{
+    ipc_odlacz();
+    if (g_shmid != -1 && shmctl(g_shmid, IPC_RMID, NULL) == -1)
+        blad_ostrzezenie("shmctl IPC_RMID");
+    if (g_semid != -1 && semctl(g_semid, 0, IPC_RMID) == -1)
+        blad_ostrzezenie("semctl IPC_RMID");
+    if (g_msgid != -1 && msgctl(g_msgid, IPC_RMID, NULL) == -1)
+        blad_ostrzezenie("msgctl IPC_RMID");
+    g_shmid = g_semid = g_msgid = -1;
+}
+
+/* ---- Czas symulacji ---- */
+
+long long teraz_ms(void)
+{
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) == -1)
+        blad_krytyczny("clock_gettime");
+    return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
 
