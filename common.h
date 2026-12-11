@@ -178,4 +178,12 @@ extern shm_t *g_shm;
 #define KOL_TURK    "\033[36m"
 #define KOL_BIALY   "\033[37m"
 
+/* ---- Obsługa błędów ---- */
+void blad_krytyczny(const char *kontekst);   /* perror + sprzątanie + exit(1) */
+void blad_ostrzezenie(const char *kontekst); /* perror, praca trwa dalej       */
+void ustaw_sprzatanie(void (*fn)(void));     /* sprzątanie przy błędzie krytycznym */
+
+/* ---- Tożsamość procesu (do logów) ---- */
+void ustaw_role(const char *rola, const char *kolor);
+
 #endif
