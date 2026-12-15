@@ -192,6 +192,17 @@ void ipc_dolacz(void);                 /* procesy potomne: dołączenie po ftok(
 void ipc_odlacz(void);                 /* shmdt() + zamknięcie raportu           */
 void ipc_usun(void);                   /* dyspozytor: IPC_RMID wszystkiego       */
 
+/** semop(); przerywalna=1: zwraca -1 po EINTR, inaczej ponawia. */
+int  sem_operacja(struct sembuf *ops, size_t n, int przerywalna);
+void sem_p(int nr);                 /* P (opuszczenie o 1) */
+void sem_v(int nr);                 /* V (podniesienie o 1) */
+int  sem_wartosc(int nr);
+
+/* --- taśmy (wołać pod odpowiednim mutexem) --- */
+void    tasma_wloz(tasma_t *t, odpad_t o);
+odpad_t tasma_zdejmij(tasma_t *t);
+odpad_t tasma_podejrzyj(const tasma_t *t);
+
 /* --- czas symulacji --- */
 long long teraz_ms(void);            /* CLOCK_MONOTONIC w ms                  */
 

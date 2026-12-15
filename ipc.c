@@ -30,9 +30,18 @@ int g_semid = -1;
 int g_msgid = -1;
 shm_t *g_shm   = NULL;
 
+static int g_fd_raport = -1;  /**< deskryptor pliku raportu */
 static const char *g_rola      = "?";
 static const char *g_kolor     = KOL_RESET;
 static void      (*g_sprzatanie)(void) = NULL;
+
+/** Unia dla semctl() (w Linuksie definiuje ją użytkownik). */
+union semun {
+    int                 val;    /**< wartość dla SETVAL */
+    struct semid_ds *buf;    /**< bufor dla IPC_STAT, IPC_SET */
+    unsigned short  *array;  /**< tablica dla GETALL, SETALL */
+    struct seminfo  *__buf;  /**< bufor dla IPC_INFO (Linux) */
+};
 
 /* ---- Obsługa błędów ---- */
 
@@ -186,6 +195,83 @@ void ipc_usun(void)
     if (g_msgid != -1 && msgctl(g_msgid, IPC_RMID, NULL) == -1)
         blad_ostrzezenie("msgctl IPC_RMID");
     g_shmid = g_semid = g_msgid = -1;
+}
+
+int sem_operacja(struct sembuf *ops, size_t n, int przerywalna)
+{
+    for (;;) {
+        if (semop(g_semid, ops, n) == 0)
+            return 0;
+        if (errno == EINTR) {
+            if (przerywalna)
+                return -1;
+            continue;               /* przerwane sygnałem – ponów */
+        }
+        if (errno == EIDRM || errno == EINVAL)
+            return -1;              /* zestaw usunięty */
+        blad_krytyczny("semop");
+    }
+}
+
+/** SEM_UNDO tylko dla semaforów zwalnianych przez ten sam proces (mutexy, hala, rozładunek). */
+static short flaga_undo(int nr)
+{
+    switch (nr) {
+        case SEM_HALA: case SEM_ROZLADUNEK:
+        case SEM_MUTEX_T1: case SEM_MUTEX_T2:
+        case SEM_MUTEX_STAN: case SEM_MUTEX_LOG:
+            return SEM_UNDO;
+        default:
+            return 0;
+    }
+}
+
+void sem_p(int nr)
+{
+    struct sembuf op = { (unsigned short)nr, -1, flaga_undo(nr) };
+    sem_operacja(&op, 1, 0);
+}
+
+void sem_v(int nr)
+{
+    struct sembuf op = { (unsigned short)nr, +1, flaga_undo(nr) };
+    sem_operacja(&op, 1, 0);
+}
+
+int sem_wartosc(int nr)
+{
+    int v = semctl(g_semid, nr, GETVAL);
+    if (v == -1)
+        blad_ostrzezenie("semctl GETVAL");
+    return v;
+}
+
+void tasma_wloz(tasma_t *t, odpad_t o)
+{
+    t->buf[t->ogon] = o;
+    t->ogon = (t->ogon + 1) % TASMA_MAX_ELEM;
+    t->ile++;
+    if (o.typ >= 0 && o.typ < LICZBA_TYPOW) {
+        t->objetosc += ODPADY[o.typ].objetosc;
+        t->masa     += ODPADY[o.typ].masa;
+    }
+}
+
+odpad_t tasma_zdejmij(tasma_t *t)
+{
+    odpad_t o = t->buf[t->glowa];
+    t->glowa = (t->glowa + 1) % TASMA_MAX_ELEM;
+    t->ile--;
+    if (o.typ >= 0 && o.typ < LICZBA_TYPOW) {
+        t->objetosc -= ODPADY[o.typ].objetosc;
+        t->masa     -= ODPADY[o.typ].masa;
+    }
+    return o;
+}
+
+odpad_t tasma_podejrzyj(const tasma_t *t)
+{
+    return t->buf[t->glowa];
 }
 
 /* ---- Czas symulacji ---- */
