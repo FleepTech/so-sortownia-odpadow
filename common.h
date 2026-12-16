@@ -203,7 +203,17 @@ void    tasma_wloz(tasma_t *t, odpad_t o);
 odpad_t tasma_zdejmij(tasma_t *t);
 odpad_t tasma_podejrzyj(const tasma_t *t);
 
+/* --- logowanie --- */
+void loguj(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+
 /* --- czas symulacji --- */
 long long teraz_ms(void);            /* CLOCK_MONOTONIC w ms                  */
+int  czas_sym_min(void);             /* minuty od północy w czasie symulacji  */
+int  spij_min(int minuty);           /* 0 = przespano, -1 = przerwane sygnałem */
+void format_czas(int min, char *buf, size_t n); /* "HH:MM" */
+
+/* --- różne --- */
+int  losuj(int a, int b);            /* liczba z przedziału [a, b] */
+void losuj_init(void);               /* srand zależny od PID i czasu */
 
 #endif

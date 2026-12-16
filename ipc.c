@@ -284,3 +284,90 @@ long long teraz_ms(void)
     return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
 
+/** Minuty od północy w czasie symulacji. */
+int czas_sym_min(void)
+{
+    if (!g_shm)
+        return 0;
+    long long uplynelo = teraz_ms() - g_shm->start_ms;
+    return g_shm->par.Tp * 60 + (int)(uplynelo / g_shm->par.skala_ms);
+}
+
+/** Sen na minuty symulacji (nanosleep); -1 gdy przerwał sygnał. */
+int spij_min(int minuty)
+{
+    if (minuty <= 0 || !g_shm)
+        return 0;
+    long long ms = (long long)minuty * g_shm->par.skala_ms;
+    struct timespec ts = { (time_t)(ms / 1000), (long)(ms % 1000) * 1000000L };
+    if (nanosleep(&ts, NULL) == -1) {
+        if (errno == EINTR)
+            return -1;
+        blad_ostrzezenie("nanosleep");
+    }
+    return 0;
+}
+
+void format_czas(int min, char *buf, size_t n)
+{
+    snprintf(buf, n, "%02d:%02d", (min / 60) % 100, min % 60);
+}
+
+/* ---- Logowanie ---- */
+
+/** Loguje "[HH:MM] [ROLA pid] treść" do raportu (pod SEM_MUTEX_LOG) i na stdout. */
+void loguj(const char *fmt, ...)
+{
+    char tresc[512], linia[640], hhmm[8];
+    va_list ap;
+
+    va_start(ap, fmt);
+    vsnprintf(tresc, sizeof tresc, fmt, ap);
+    va_end(ap);
+
+    format_czas(czas_sym_min(), hhmm, sizeof hhmm);
+    int n = snprintf(linia, sizeof linia, "[%s] [%-10s %6d] %s\n",
+                     hhmm, g_rola, (int)getpid(), tresc);
+    if (n < 0)
+        return;
+    if ((size_t)n >= sizeof linia)
+        n = sizeof linia - 1;
+
+    int mam_mutex = (g_semid != -1);
+    if (mam_mutex)
+        sem_p(SEM_MUTEX_LOG);
+
+    if (g_fd_raport != -1) {
+        ssize_t zapisano = 0;
+        while (zapisano < n) {
+            ssize_t w = write(g_fd_raport, linia + zapisano, (size_t)(n - zapisano));
+            if (w == -1) {
+                if (errno == EINTR)
+                    continue;
+                blad_ostrzezenie("write " PLIK_RAPORT);
+                break;
+            }
+            zapisano += w;
+        }
+    }
+    printf("%s%.*s%s\n", g_kolor, n - 1, linia, KOL_RESET);
+    fflush(stdout);
+
+    if (mam_mutex)
+        sem_v(SEM_MUTEX_LOG);
+}
+
+/* ---- Losowanie ---- */
+
+void losuj_init(void)
+{
+    srand((unsigned)(time(NULL) ^ (getpid() << 16)));
+}
+
+int losuj(int a, int b)
+{
+    if (b <= a)
+        return a;
+    return a + rand() % (b - a + 1);
+}
+
