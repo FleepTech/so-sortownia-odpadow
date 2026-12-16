@@ -63,6 +63,9 @@ typedef struct {
 /** Maks. liczba odpadów w ładunku śmieciarki. */
 #define LADUNEK_MAX     256
 
+/** Maks. liczba śmieciarek (niezależnie od limitu procesów). */
+#define S_MAX           200
+
 /** Parametry symulacji (ustawia dyspozytor; czasy w min. symulacji). */
 typedef struct {
     int S;            /**< liczba śmieciarek                         */

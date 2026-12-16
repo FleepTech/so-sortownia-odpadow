@@ -12,12 +12,20 @@ oraz sygnałów. Pełny opis zadania i testów: `HEBDA_FILIP_158063_opis_SORTOWN
 |-------------|-----------|
 | `common.h`  | typy odpadów i cennik, parametry, struktura pamięci dzielonej, semafory, komunikaty |
 | `ipc.c`     | tworzenie/dołączanie/usuwanie IPC, semafory, bufory taśm, logowanie, czas symulacji, obsługa błędów |
+| `dyspozytor.c` | proces główny: parametry, limit procesów, uruchamianie procesów, sprzątanie |
 | `Makefile`  | kompilacja wszystkich programów, `make clean`, `make clean-ipc` |
 
 ## Kompilacja (torus.uck.pk.edu.pl)
 
 ```sh
 make
+```
+
+## Uruchomienie
+
+```sh
+./dyspozytor -h                 # lista parametrów i wartości domyślnych
+./dyspozytor S=10 K=20 Mt=80    # parametry w postaci NAZWA=wartość
 ```
 
 Po awaryjnym przerwaniu symulacji pozostałe struktury IPC można usunąć:
