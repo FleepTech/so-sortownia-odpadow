@@ -117,6 +117,40 @@ static int wczytaj_parametry(int argc, char **argv, params_t *p)
     return bledy ? -1 : 0;
 }
 
+/* Sprawdza warunek; przy błędzie wypisuje komunikat i zlicza go. */
+#define WARUNEK(war, ...) \
+do { if (!(war)) { fprintf(stderr, "Błędne parametry: " __VA_ARGS__); fputc('\n', stderr); bledy++; } } while (0)
+
+/** Walidacja (-1 gdy są błędy.) */
+static int waliduj_parametry(const params_t *p)
+{
+    int bledy = 0;
+
+    WARUNEK(p->S >= 1 && p->S <= S_MAX, "S=%d, wymagane 1 <= S <= %d", p->S, S_MAX);
+    WARUNEK(p->M >= 6, "M=%d, wymagane M >= 6", p->M);
+    WARUNEK(p->P >= 6, "P=%d, wymagane P >= 6", p->P);
+
+    /* każdy odpad ma objętość >= 1, więc K ogranicza też liczbę sztuk na taśmie 1 */
+    WARUNEK(p->K >= 6 && p->K <= TASMA_MAX_ELEM, "K=%d, wymagane 6 <= K <= %d", p->K, TASMA_MAX_ELEM);
+    WARUNEK(p->Mt >= 6 && p->Mt <= SHRT_MAX, "Mt=%d, wymagane 6 <= Mt <= %d", p->Mt, SHRT_MAX);
+    WARUNEK((long)p->K * 6 > p->Mt, "K*6=%ld musi być > Mt=%d", (long)p->K * 6, p->Mt);
+
+    WARUNEK(p->W >= 6, "W=%d, wymagane W >= 6", p->W);
+    WARUNEK(p->V >= 6, "V=%d, wymagane V >= 6", p->V);
+    WARUNEK(p->T2 >= 1 && p->T2 <= TASMA_MAX_ELEM, "T2=%d, wymagane 1 <= T2 <= %d", p->T2, TASMA_MAX_ELEM);
+
+    WARUNEK(p->Tp >= 0 && p->Tp < p->Tk && p->Tk <= 24,
+            "Tp=%d, Tk=%d, wymagane 0 <= Tp < Tk <= 24", p->Tp, p->Tk);
+    WARUNEK(p->skala_ms >= 1 && p->skala_ms <= 60000, "skala=%d, wymagane 1..60000 ms", p->skala_ms);
+
+    WARUNEK(p->ti_min >= 1 && p->ti_min <= p->ti_max, "wymagane 1 <= ti_min <= ti_max");
+    WARUNEK(p->tw_min >= 1 && p->tw_min <= p->tw_max, "wymagane 1 <= tw_min <= tw_max");
+    WARUNEK(p->t_sort >= 0, "t_sort=%d, wymagane t_sort >= 0", p->t_sort);
+    WARUNEK(p->kasa_min >= 0 && p->kasa_min <= p->kasa_max, "wymagane 0 <= kasa_min <= kasa_max");
+
+    return bledy ? -1 : 0;
+}
+
 static void wypisz_parametry(const params_t *p)
 {
     printf("Parametry symulacji:\n");
@@ -136,9 +170,9 @@ int main(int argc, char **argv)
         pomoc(argv[0]);
         return EXIT_SUCCESS;
     }
-    
+
     parametry_domyslne(&par);
-    if (wczytaj_parametry(argc, argv, &par) == -1) {
+    if (wczytaj_parametry(argc, argv, &par) == -1 || waliduj_parametry(&par) == -1) {
         fprintf(stderr, "Pomoc: %s -h\n", argv[0]);
         return EXIT_FAILURE;
     }
