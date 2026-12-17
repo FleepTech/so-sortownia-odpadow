@@ -4,6 +4,8 @@
  */
 #include "common.h"
 
+#include <errno.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -61,6 +63,60 @@ static int *pole(params_t *p, const param_opis_t *o)
     return (int *)((char *)p + o->przesuniecie);
 }
 
+static void pomoc(const char *prog)
+{
+    params_t d;
+    parametry_domyslne(&d);
+    printf("Użycie: %s [NAZWA=wartość ...]\n\nParametry (domyślnie):\n", prog);
+    for (size_t i = 0; i < LICZBA_PARAMETROW; i++)
+        printf("  %-9s %-38s (%d)\n", PARAMETRY[i].nazwa, PARAMETRY[i].opis,
+               *pole(&d, &PARAMETRY[i]));
+    printf("\nPrzykład: %s S=10 K=20 Mt=80 Tp=8 Tk=16\n", prog);
+}
+
+/** Zamienia tekst na int (strtol + errno); 0 = poprawna liczba. */
+static int na_liczbe(const char *tekst, int *wynik)
+{
+    char *koniec;
+    errno = 0;
+    long v = strtol(tekst, &koniec, 10);
+    if (errno == ERANGE || v < INT_MIN || v > INT_MAX)
+        return -1;
+    if (koniec == tekst || *koniec != '\0')
+        return -1;
+    *wynik = (int)v;
+    return 0;
+}
+
+/** Wczytuje argumenty NAZWA=wartość; -1 przy błędnym argumencie. */
+static int wczytaj_parametry(int argc, char **argv, params_t *p)
+{
+    int bledy = 0;
+    for (int i = 1; i < argc; i++) {
+        char *rowna = strchr(argv[i], '=');
+        if (!rowna) {
+            fprintf(stderr, "Niepoprawny argument \"%s\" (oczekiwano NAZWA=wartość)\n", argv[i]);
+            bledy++;
+            continue;
+        }
+        size_t dl = (size_t)(rowna - argv[i]);
+        const param_opis_t *o = NULL;
+        for (size_t j = 0; j < LICZBA_PARAMETROW; j++)
+            if (strlen(PARAMETRY[j].nazwa) == dl && strncmp(PARAMETRY[j].nazwa, argv[i], dl) == 0)
+                o = &PARAMETRY[j];
+        if (!o) {
+            fprintf(stderr, "Nieznany parametr \"%.*s\" (lista: -h)\n", (int)dl, argv[i]);
+            bledy++;
+            continue;
+        }
+        if (na_liczbe(rowna + 1, pole(p, o)) == -1) {
+            fprintf(stderr, "Parametr %s: \"%s\" nie jest liczbą całkowitą\n", o->nazwa, rowna + 1);
+            bledy++;
+        }
+    }
+    return bledy ? -1 : 0;
+}
+
 static void wypisz_parametry(const params_t *p)
 {
     printf("Parametry symulacji:\n");
@@ -76,9 +132,16 @@ int main(int argc, char **argv)
 
     ustaw_role("DYSPOZYTOR", KOL_BIALY);
 
-    (void)argc;
-    (void)argv;
+    if (argc > 1 && (strcmp(argv[1], "-h") == 0 || strcmp(argv[1], "--help") == 0)) {
+        pomoc(argv[0]);
+        return EXIT_SUCCESS;
+    }
+    
     parametry_domyslne(&par);
+    if (wczytaj_parametry(argc, argv, &par) == -1) {
+        fprintf(stderr, "Pomoc: %s -h\n", argv[0]);
+        return EXIT_FAILURE;
+    }
     wypisz_parametry(&par);
 
     return EXIT_SUCCESS;
