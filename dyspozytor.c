@@ -206,6 +206,13 @@ int main(int argc, char **argv)
         fprintf(stderr, "Pomoc: %s -h\n", argv[0]);
         return EXIT_FAILURE;
     }
+
+    int s_max = limit_smieciarek();
+    if (par.S > s_max) {
+        fprintf(stderr, "Błędne parametry: S=%d przekracza limit procesów (maks. %d śmieciarek)\n",
+                par.S, s_max);
+        return EXIT_FAILURE;
+    }
     wypisz_parametry(&par);
 
     return EXIT_SUCCESS;
