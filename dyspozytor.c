@@ -9,6 +9,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/resource.h>
+
+/** Procesy potomne poza śmieciarkami: kasa, P1..P3, P4. */
+#define INNE_PROCESY  5
+
+/** Zapas procesów dla powłoki i innych programów użytkownika. */
+#define ZAPAS_PROCESOW 10
 
 /* ---- Parametry ---- */
 
@@ -156,6 +163,29 @@ static void wypisz_parametry(const params_t *p)
     printf("Parametry symulacji:\n");
     for (size_t i = 0; i < LICZBA_PARAMETROW; i++)
         printf("  %-9s = %d\n", PARAMETRY[i].nazwa, *pole((params_t *)p, &PARAMETRY[i]));
+}
+
+/* ---- Limit procesów ---- */
+
+/** Max. liczba śmieciarek wynikająca z RLIMIT_NPROC (i S_MAX). */
+static int limit_smieciarek(void)
+{
+    struct rlimit rl;
+    if (getrlimit(RLIMIT_NPROC, &rl) == -1)
+        blad_krytyczny("getrlimit RLIMIT_NPROC");
+
+    if (rl.rlim_cur == RLIM_INFINITY) {
+        printf("Limit procesów użytkownika: brak (RLIM_INFINITY)\n");
+        return S_MAX;
+    }
+
+    long wolne = (long)rl.rlim_cur - INNE_PROCESY - ZAPAS_PROCESOW;
+    printf("Limit procesów użytkownika: %ld, wolne na śmieciarki: %ld\n",
+           (long)rl.rlim_cur, wolne > 0 ? wolne : 0);
+
+    if (wolne < 0)
+        return 0;
+    return wolne < S_MAX ? (int)wolne : S_MAX;
 }
 
 /* ---- main ---- */
